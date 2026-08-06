@@ -38,6 +38,7 @@ class StudyPack:
     key_points: tuple[str, ...]
     vocabulary: tuple[dict[str, str], ...]
     flashcards: tuple[dict[str, str], ...]
+    quiz: tuple[dict[str, object], ...]
     lab_prompts: tuple[str, ...]
     source_segments: tuple[dict[str, object], ...]
 
@@ -48,12 +49,14 @@ class StudyPack:
             "key_points": list(self.key_points),
             "vocabulary": list(self.vocabulary),
             "flashcards": list(self.flashcards),
+            "quiz": list(self.quiz),
             "lab_prompts": list(self.lab_prompts),
             "source_segments": list(self.source_segments),
             "metadata": {
                 "schema": "lecture-to-lab.study-pack.v1",
                 "key_point_count": len(self.key_points),
                 "flashcard_count": len(self.flashcards),
+                "quiz_question_count": len(self.quiz),
             },
         }
 
@@ -69,6 +72,7 @@ def build_study_pack(transcript: Transcript) -> StudyPack:
         key_points=key_points,
         vocabulary=tuple(_build_vocabulary(keywords)),
         flashcards=tuple(_build_flashcards(key_points, keywords)),
+        quiz=tuple(_build_quiz(key_points, keywords)),
         lab_prompts=tuple(_build_lab_prompts(key_points)),
         source_segments=tuple(_source_segments(transcript)),
     )
@@ -141,6 +145,50 @@ def _build_flashcards(key_points: tuple[str, ...], keywords: list[str]) -> list[
         )
 
     return cards
+
+
+def _build_quiz(key_points: tuple[str, ...], keywords: list[str]) -> list[dict[str, object]]:
+    quiz: list[dict[str, object]] = []
+    distractors = _quiz_distractors(keywords)
+
+    for index, point in enumerate(key_points[:3], start=1):
+        quiz.append(
+            {
+                "type": "short_answer",
+                "question": f"Summarize key point {index} in your own words.",
+                "answer": point,
+                "source": point,
+            }
+        )
+
+    for keyword in keywords[:2]:
+        options = _dedupe_preserve_order([keyword, *distractors])[:4]
+        quiz.append(
+            {
+                "type": "multiple_choice",
+                "question": "Which term was emphasized in the lecture notes?",
+                "options": options,
+                "answer": keyword,
+            }
+        )
+
+    return quiz
+
+
+def _quiz_distractors(keywords: list[str]) -> list[str]:
+    fallback = ["example", "method", "evidence", "practice"]
+    return [word for word in [*keywords[2:], *fallback] if word]
+
+
+def _dedupe_preserve_order(values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    output: list[str] = []
+    for value in values:
+        if value in seen:
+            continue
+        seen.add(value)
+        output.append(value)
+    return output
 
 
 def _build_lab_prompts(key_points: tuple[str, ...]) -> list[str]:

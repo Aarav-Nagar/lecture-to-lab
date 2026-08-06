@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from lecture_to_lab.notes import notes_to_transcript, parse_structured_notes
 from lecture_to_lab.parser import parse_transcript
 from lecture_to_lab.schema import build_study_pack
 
@@ -21,22 +22,38 @@ def summarize(transcript: str) -> dict[str, object]:
     return build_study_pack(parsed).to_dict()
 
 
+def summarize_notes(notes: str) -> dict[str, object]:
+    """Convert structured lecture notes into a deterministic study-pack dictionary."""
+    parsed = parse_structured_notes(notes)
+    pack = build_study_pack(notes_to_transcript(parsed)).to_dict()
+    pack["title"] = f"{parsed.title} Study Pack"
+    pack["metadata"]["input_format"] = "structured-notes"
+    pack["metadata"]["sections"] = list(parsed.sections)
+    return pack
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Turn lecture transcripts into study packs.")
     parser.add_argument("transcript", nargs="?", type=Path, help="Path to a transcript text file.")
     parser.add_argument("--demo", action="store_true", help="Run a tiny transcript demo.")
+    parser.add_argument("--notes", action="store_true", help="Treat input as structured Markdown-style notes.")
     parser.add_argument("--pretty", action="store_true", help="Pretty-print JSON output.")
     args = parser.parse_args()
 
+    if args.demo and args.notes:
+        parser.error("--demo cannot be combined with --notes")
+
     if args.demo:
         transcript = DEMO_TRANSCRIPT
+        output = summarize(transcript)
     elif args.transcript:
         transcript = args.transcript.read_text(encoding="utf-8")
+        output = summarize_notes(transcript) if args.notes else summarize(transcript)
     else:
         parser.error("provide a transcript path or use --demo")
 
     indent = 2 if args.pretty else None
-    print(json.dumps(summarize(transcript), indent=indent, sort_keys=True))
+    print(json.dumps(output, indent=indent, sort_keys=True))
 
 
 if __name__ == "__main__":
